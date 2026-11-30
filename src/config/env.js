@@ -19,6 +19,9 @@ export const config = Object.freeze({
   host: process.env.HOST ?? '127.0.0.1',
   bodyLimit: process.env.BODY_LIMIT ?? '100kb',
 
+  databaseUrl: process.env.DATABASE_URL,
+  redisUrl: process.env.REDIS_URL ?? 'redis://127.0.0.1:6379',
+
   auth: {
     jwtSecret,
     accessTokenTtlSeconds: toInt(process.env.ACCESS_TOKEN_TTL_SECONDS, 15 * 60),

@@ -2,9 +2,11 @@ import { createApp } from './app.js';
 import { config } from './config/env.js';
 import { createContainer } from './container.js';
 import { bootstrapAdmin } from './data/bootstrap-admin.js';
+import { migrate } from './db/migrate.js';
 
 const container = createContainer();
 
+await migrate(container.pool);
 await bootstrapAdmin(container.usersService, config.admin);
 
 const app = createApp(container);
@@ -18,7 +20,18 @@ const server = app.listen(config.port, config.host, () => {
 
 function shutdown(signal) {
   console.log(`${signal} received — shutting down`);
-  server.close(() => process.exit(0));
+
+  server.close(async () => {
+    try {
+      await container.pool.end();
+      console.log('Database pool closed');
+      process.exit(0);
+    } catch (error) {
+      console.error('Error closing database pool:', error);
+      process.exit(1);
+    }
+  });
+
   server.closeIdleConnections();
   setTimeout(() => process.exit(1), 10_000).unref();
 }

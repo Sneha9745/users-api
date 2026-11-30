@@ -8,11 +8,19 @@ import { AuthService } from './services/auth.service.js';
 import { GithubOAuthClient } from './services/github-oauth.client.js';
 import { TokenService } from './services/token.service.js';
 import { UsersService } from './services/users.service.js';
+import { createPool } from './db/pool.js';
 
-// Composition root. `overrides` lets tests swap pieces (fake hasher, fake GitHub fetch, ...).
+// Composition root. Overrides let tests inject fake repositories or a test pool.
 export function createContainer(overrides = {}) {
-  const usersRepository = overrides.usersRepository ?? new UsersRepository();
-  const refreshTokensRepository = overrides.refreshTokensRepository ?? new RefreshTokensRepository();
+  const pool =
+    overrides.pool ??
+    (overrides.usersRepository ? null : createPool());
+
+  const usersRepository =
+    overrides.usersRepository ?? new UsersRepository(pool);
+
+  const refreshTokensRepository =
+    overrides.refreshTokensRepository ?? new RefreshTokensRepository();
 
   const usersService =
     overrides.usersService ??
@@ -34,6 +42,7 @@ export function createContainer(overrides = {}) {
   );
 
   return {
+    pool,
     usersRepository,
     refreshTokensRepository,
     usersService,

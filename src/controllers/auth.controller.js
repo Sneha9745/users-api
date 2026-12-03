@@ -51,7 +51,11 @@ export class AuthController {
   };
 
   logout = async (req, res) => {
-    await this.auth.logout(req.cookies[REFRESH_COOKIE]);
+    const [scheme, accessToken] = (req.get('authorization') ?? '').split(' ');
+    await this.auth.logout(
+      req.cookies[REFRESH_COOKIE],
+      /^Bearer$/i.test(scheme) ? accessToken : null,
+    );
     res.clearCookie(REFRESH_COOKIE, { path: '/api/v1/auth' }).status(204).end();
   };
 

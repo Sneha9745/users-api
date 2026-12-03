@@ -2,6 +2,7 @@ import jwt from 'jsonwebtoken';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { RefreshTokensRepository } from '../../src/repositories/refresh-tokens.repository.js';
 import { TokenService } from '../../src/services/token.service.js';
+import { FakeRedis } from '../helpers/fake-redis.js';
 
 const OPTIONS = {
   jwtSecret: 'unit-test-secret-unit-test-secret-1234',
@@ -16,19 +17,24 @@ const user = { id: 'user-1', role: 'customer' };
 describe('TokenService', () => {
   let repo;
   let tokens;
+  let redis;
 
   beforeEach(() => {
-    repo = new RefreshTokensRepository();
-    tokens = new TokenService(repo, OPTIONS);
+    redis = new FakeRedis();
+    repo = new RefreshTokensRepository(redis);
+    tokens = new TokenService(repo, OPTIONS, redis);
   });
 
   describe('access tokens (JWT)', () => {
     it('round-trips id and role', () => {
       const token = tokens.signAccessToken(user);
-      expect(tokens.verifyAccessToken(token)).toEqual({
+      const payload = tokens.verifyAccessToken(token);
+      expect(payload).toMatchObject({
         id: 'user-1',
         role: 'customer',
       });
+      expect(payload.jti).toMatch(/^[0-9a-f-]{36}$/i);
+      expect(payload.exp).toEqual(expect.any(Number));
     });
 
     it('contains sub, role, iss, aud, exp — and nothing secret', () => {
@@ -41,8 +47,19 @@ describe('TokenService', () => {
       });
       expect(payload.exp - payload.iat).toBe(900);
       expect(Object.keys(payload).sort()).toEqual([
-        'aud', 'exp', 'iat', 'iss', 'role', 'sub',
+        'aud', 'exp', 'iat', 'iss', 'jti', 'role', 'sub',
       ]);
+    });
+
+    it('denies an access token after logout', async () => {
+      const token = tokens.signAccessToken(user);
+      const { jti } = tokens.verifyAccessToken(token);
+
+      expect(await tokens.isAccessTokenDenied(jti)).toBe(false);
+
+      await tokens.denyAccessToken(token);
+
+      expect(await tokens.isAccessTokenDenied(jti)).toBe(true);
     });
 
     it('rejects a token signed with a different secret', () => {
@@ -149,14 +166,13 @@ describe('TokenService', () => {
       await expect(tokens.rotateRefreshToken(undefined))
         .rejects.toMatchObject({ status: 401 });
 
-      const shortLived = new TokenService(repo, {
-        ...OPTIONS,
-        refreshTokenTtlDays: -1,
+      const { token, id } = await tokens.issueRefreshToken('user-1');
+
+      await repo.update(id, {
+        expiresAt: new Date(Date.now() - 1000).toISOString(),
       });
 
-      const { token } = await shortLived.issueRefreshToken('user-1');
-
-      await expect(shortLived.rotateRefreshToken(token))
+      await expect(tokens.rotateRefreshToken(token))
         .rejects.toMatchObject({
           detail: 'Refresh token expired',
         });

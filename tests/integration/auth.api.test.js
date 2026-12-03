@@ -1,7 +1,14 @@
 
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ADMIN, bearer, buildTestApp, loginAs, registerAs, SITA } from '../helpers.js';
+import {
+  ADMIN,
+  bearer,
+  buildTestApp,
+  loginAs,
+  registerAs,
+  SITA,
+} from '../helpers.js';
 
 const AUTH = '/api/v1/auth';
 
@@ -9,7 +16,15 @@ describe('Auth API', () => {
   let app;
 
   beforeEach(async () => {
-    ({ app } = await buildTestApp());
+    const result = await buildTestApp();
+    app = result.app;
+
+    // Clear only login rate-limit keys before each test.
+    const keys = await result.container.redis.keys('rl:login:*');
+
+    if (keys.length > 0) {
+      await result.container.redis.del(...keys);
+    }
   });
 
   describe('POST /register', () => {
@@ -25,14 +40,19 @@ describe('Auth API', () => {
       expect(res.body.data.accessToken.split('.')).toHaveLength(3);
       expect(JSON.stringify(res.body)).not.toMatch(/password/i);
 
-      const cookie = res.headers['set-cookie'].find((c) => c.startsWith('refresh_token='));
+      const cookie = res.headers['set-cookie'].find((c) =>
+        c.startsWith('refresh_token='),
+      );
       expect(cookie).toMatch(/HttpOnly/);
       expect(cookie).toMatch(/SameSite=Strict/);
       expect(cookie).toMatch(/Path=\//);
     });
 
     it('400 if the client tries to register as admin', async () => {
-      const res = await request(app).post(`${AUTH}/register`).send({ ...SITA, role: 'admin' });
+      const res = await request(app)
+        .post(`${AUTH}/register`)
+        .send({ ...SITA, role: 'admin' });
+
       expect(res.status).toBe(400);
     });
   });
@@ -43,6 +63,7 @@ describe('Auth API', () => {
         email: 'ADMIN@example.com',
         password: ADMIN.password,
       });
+
       expect(res.status).toBe(200);
       expect(res.body.data.user.role).toBe('admin');
     });
@@ -52,6 +73,7 @@ describe('Auth API', () => {
         email: ADMIN.email,
         password: 'nope-nope-1',
       });
+
       const unknownEmail = await request(app).post(`${AUTH}/login`).send({
         email: 'ghost@example.com',
         password: 'nope-nope-1',
@@ -71,6 +93,7 @@ describe('Auth API', () => {
           email: 'ghost@example.com',
           password: 'wrong-password-123',
         });
+
         responses.push(res);
       }
 
@@ -82,19 +105,27 @@ describe('Auth API', () => {
   describe('GET /me', () => {
     it('returns the current user for a valid token', async () => {
       const { token } = await registerAs(app, SITA);
-      const res = await request(app).get(`${AUTH}/me`).set(bearer(token));
+
+      const res = await request(app)
+        .get(`${AUTH}/me`)
+        .set(bearer(token));
+
       expect(res.status).toBe(200);
       expect(res.body.data.email).toBe(SITA.email);
     });
 
     it('401 without a token, with a WWW-Authenticate header', async () => {
       const res = await request(app).get(`${AUTH}/me`);
+
       expect(res.status).toBe(401);
       expect(res.headers['www-authenticate']).toBe('Bearer');
     });
 
     it('401 with a garbage token', async () => {
-      const res = await request(app).get(`${AUTH}/me`).set(bearer('not.a.jwt'));
+      const res = await request(app)
+        .get(`${AUTH}/me`)
+        .set(bearer('not.a.jwt'));
+
       expect(res.status).toBe(401);
     });
   });
@@ -103,28 +134,44 @@ describe('Auth API', () => {
     it('issues a new access token AND a new refresh cookie', async () => {
       const { agent } = await registerAs(app, SITA);
       const res = await agent.post(`${AUTH}/refresh`);
+
       expect(res.status).toBe(200);
       expect(res.body.data.accessToken).toEqual(expect.any(String));
       expect(res.headers['set-cookie'][0]).toMatch(/^refresh_token=/);
     });
 
     it('401 without a refresh cookie', async () => {
-      expect((await request(app).post(`${AUTH}/refresh`)).status).toBe(401);
+      const res = await request(app).post(`${AUTH}/refresh`);
+
+      expect(res.status).toBe(401);
     });
 
     it('replaying an old refresh token kills the whole session', async () => {
-      const register = await request(app).post(`${AUTH}/register`).send(SITA);
+      const register = await request(app)
+        .post(`${AUTH}/register`)
+        .send(SITA);
+
       const oldCookie = register.headers['set-cookie'][0].split(';')[0];
 
-      const first = await request(app).post(`${AUTH}/refresh`).set('Cookie', oldCookie);
+      const first = await request(app)
+        .post(`${AUTH}/refresh`)
+        .set('Cookie', oldCookie);
+
       expect(first.status).toBe(200);
+
       const newCookie = first.headers['set-cookie'][0].split(';')[0];
 
-      const replay = await request(app).post(`${AUTH}/refresh`).set('Cookie', oldCookie);
+      const replay = await request(app)
+        .post(`${AUTH}/refresh`)
+        .set('Cookie', oldCookie);
+
       expect(replay.status).toBe(401);
       expect(replay.body.detail).toMatch(/reuse detected/);
 
-      const victim = await request(app).post(`${AUTH}/refresh`).set('Cookie', newCookie);
+      const victim = await request(app)
+        .post(`${AUTH}/refresh`)
+        .set('Cookie', newCookie);
+
       expect(victim.status).toBe(401);
     });
 
@@ -138,20 +185,39 @@ describe('Auth API', () => {
         .send({ role: 'admin' });
 
       const res = await agent.post(`${AUTH}/refresh`);
+
       expect(res.body.data.user.role).toBe('admin');
     });
   });
 
   describe('POST /logout', () => {
-    it('204, clears the cookie, and the refresh token stops working', async () => {
-      const register = await request(app).post(`${AUTH}/register`).send(SITA);
-      const cookie = register.headers['set-cookie'][0].split(';')[0];
+    it('204, clears the cookie, and revokes both refresh and access tokens', async () => {
+      const register = await request(app)
+        .post(`${AUTH}/register`)
+        .send(SITA);
 
-      const res = await request(app).post(`${AUTH}/logout`).set('Cookie', cookie);
+      const cookie = register.headers['set-cookie'][0].split(';')[0];
+      const accessToken = register.body.data.accessToken;
+
+      const res = await request(app)
+        .post(`${AUTH}/logout`)
+        .set('Cookie', cookie)
+        .set(bearer(accessToken));
+
       expect(res.status).toBe(204);
       expect(res.headers['set-cookie'][0]).toMatch(/refresh_token=;/);
 
-      expect((await request(app).post(`${AUTH}/refresh`).set('Cookie', cookie)).status).toBe(401);
+      const refreshRes = await request(app)
+        .post(`${AUTH}/refresh`)
+        .set('Cookie', cookie);
+
+      expect(refreshRes.status).toBe(401);
+
+      const accessRes = await request(app)
+        .get(`${AUTH}/me`)
+        .set(bearer(accessToken));
+
+      expect(accessRes.status).toBe(401);
     });
   });
 
@@ -162,18 +228,31 @@ describe('Auth API', () => {
       const res = await request(app)
         .patch(`${AUTH}/password`)
         .set(bearer(token))
-        .send({ currentPassword: SITA.password, newPassword: 'BrandNew789' });
+        .send({
+          currentPassword: SITA.password,
+          newPassword: 'BrandNew789',
+        });
 
       expect(res.status).toBe(204);
       expect((await agent.post(`${AUTH}/refresh`)).status).toBe(401);
-      expect((await request(app).post(`${AUTH}/login`).send({
-        email: SITA.email,
-        password: SITA.password,
-      })).status).toBe(401);
-      expect((await request(app).post(`${AUTH}/login`).send({
-        email: SITA.email,
-        password: 'BrandNew789',
-      })).status).toBe(200);
+
+      expect(
+        (
+          await request(app).post(`${AUTH}/login`).send({
+            email: SITA.email,
+            password: SITA.password,
+          })
+        ).status,
+      ).toBe(401);
+
+      expect(
+        (
+          await request(app).post(`${AUTH}/login`).send({
+            email: SITA.email,
+            password: 'BrandNew789',
+          })
+        ).status,
+      ).toBe(200);
     });
 
     it('401 if the current password is wrong', async () => {
@@ -182,14 +261,19 @@ describe('Auth API', () => {
       const res = await request(app)
         .patch(`${AUTH}/password`)
         .set(bearer(token))
-        .send({ currentPassword: 'wrong-pass-1', newPassword: 'BrandNew789' });
+        .send({
+          currentPassword: 'wrong-pass-1',
+          newPassword: 'BrandNew789',
+        });
 
       expect(res.status).toBe(401);
     });
   });
-    describe('GitHub OAuth', () => {
+
+  describe('GitHub OAuth', () => {
     it('404 when GitHub login is not configured', async () => {
       const res = await request(app).get(`${AUTH}/github`);
+
       expect(res.status).toBe(404);
     });
 
@@ -205,7 +289,10 @@ describe('Auth API', () => {
       const res = await request(app)
         .get(`${AUTH}/github/callback`)
         .query({ state: 'test-state' })
-        .set('Cookie', 'oauth_github=%7B%22state%22%3A%22test-state%22%2C%22verifier%22%3A%22test-verifier%22%7D');
+        .set(
+          'Cookie',
+          'oauth_github=%7B%22state%22%3A%22test-state%22%2C%22verifier%22%3A%22test-verifier%22%7D',
+        );
 
       expect(res.status).toBe(400);
     });

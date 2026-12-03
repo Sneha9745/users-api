@@ -1,4 +1,3 @@
-
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { unauthorized } from '../utils/http-error.js';
@@ -6,8 +5,13 @@ import { unauthorized } from '../utils/http-error.js';
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 
 export class TokenService {
-  constructor(refreshTokensRepository, { jwtSecret, accessTokenTtlSeconds, refreshTokenTtlDays, issuer, audience }) {
+  constructor(
+    refreshTokensRepository,
+    { jwtSecret, accessTokenTtlSeconds, refreshTokenTtlDays, issuer, audience },
+    redis,
+  ) {
     this.refreshTokens = refreshTokensRepository;
+    this.redis = redis;
     this.secret = jwtSecret;
     this.accessTokenTtlSeconds = accessTokenTtlSeconds;
     this.refreshTokenTtlMs = refreshTokenTtlDays * 24 * 60 * 60 * 1000;
@@ -18,6 +22,7 @@ export class TokenService {
     return jwt.sign({ role: user.role }, this.secret, {
       ...this.jwtOptions,
       subject: user.id,
+      jwtid: randomUUID(),
       algorithm: 'HS256',
       expiresIn: this.accessTokenTtlSeconds,
     });
@@ -29,7 +34,13 @@ export class TokenService {
         ...this.jwtOptions,
         algorithms: ['HS256'],
       });
-      return { id: payload.sub, role: payload.role };
+
+      return {
+        id: payload.sub,
+        role: payload.role,
+        jti: payload.jti,
+        exp: payload.exp,
+      };
     } catch (err) {
       throw unauthorized(
         err.name === 'TokenExpiredError'
@@ -37,6 +48,30 @@ export class TokenService {
           : 'Invalid access token',
       );
     }
+  }
+
+  async denyAccessToken(token) {
+    if (!this.redis) throw new Error('Redis client is required');
+
+    const payload = this.verifyAccessToken(token);
+    const ttlSeconds = Math.max(
+      1,
+      payload.exp - Math.floor(Date.now() / 1000),
+    );
+
+    await this.redis.set(
+      `access:deny:${payload.jti}`,
+      '1',
+      'EX',
+      ttlSeconds,
+    );
+  }
+
+  async isAccessTokenDenied(jti) {
+    if (!this.redis) throw new Error('Redis client is required');
+
+    const exists = await this.redis.exists(`access:deny:${jti}`);
+    return exists === 1;
   }
 
   async issueRefreshToken(userId, familyId = randomUUID()) {

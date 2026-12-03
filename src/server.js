@@ -2,9 +2,13 @@ import { createApp } from './app.js';
 import { config } from './config/env.js';
 import { createContainer } from './container.js';
 import { bootstrapAdmin } from './data/bootstrap-admin.js';
+import { pingRedis } from './redis.js';
 import { migrate } from './db/migrate.js';
 
 const container = createContainer();
+
+await pingRedis(container.redis);
+console.log('Redis connected:', 'PONG');
 
 await migrate(container.pool);
 await bootstrapAdmin(container.usersService, config.admin);
@@ -25,6 +29,8 @@ function shutdown(signal) {
     try {
       await container.pool.end();
       console.log('Database pool closed');
+      await container.redis.quit();
+      console.log('Redis connection closed');
       process.exit(0);
     } catch (error) {
       console.error('Error closing database pool:', error);

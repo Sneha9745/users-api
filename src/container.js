@@ -9,18 +9,21 @@ import { GithubOAuthClient } from './services/github-oauth.client.js';
 import { TokenService } from './services/token.service.js';
 import { UsersService } from './services/users.service.js';
 import { createPool } from './db/pool.js';
+import { createRedis } from './redis.js';
 
-// Composition root. Overrides let tests inject fake repositories or a test pool.
+// Composition root. Overrides let tests inject fake repositories or clients.
 export function createContainer(overrides = {}) {
   const pool =
     overrides.pool ??
     (overrides.usersRepository ? null : createPool());
 
+  const redis = overrides.redis ?? createRedis();
+
   const usersRepository =
     overrides.usersRepository ?? new UsersRepository(pool);
 
   const refreshTokensRepository =
-    overrides.refreshTokensRepository ?? new RefreshTokensRepository();
+    overrides.refreshTokensRepository ?? new RefreshTokensRepository(redis);
 
   const usersService =
     overrides.usersService ??
@@ -32,6 +35,7 @@ export function createContainer(overrides = {}) {
   const tokenService = new TokenService(
     refreshTokensRepository,
     { ...config.auth, ...overrides.auth },
+    redis,
   );
 
   const authService = new AuthService(usersService, tokenService);
@@ -43,6 +47,7 @@ export function createContainer(overrides = {}) {
 
   return {
     pool,
+    redis,
     usersRepository,
     refreshTokensRepository,
     usersService,

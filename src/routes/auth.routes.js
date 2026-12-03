@@ -1,16 +1,24 @@
 import { Router } from 'express';
-import rateLimit from 'express-rate-limit';
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import { RedisStore } from 'rate-limit-redis';
 import { validateBody } from '../middleware/validate-body.js';
 import { changePasswordSchema, loginSchema } from '../validators/auth.schema.js';
 import { createUserSchema } from '../validators/user.schema.js';
 
-export function createAuthRouter({ authController: c, authenticate, redis }) {
+export function createAuthRouter({
+  authController: c,
+  authenticate,
+  redis,
+  authRateLimit,
+  verifyOrigin,
+}) {
   const router = Router();
 
   const loginLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 5,
+    skipSuccessfulRequests: true,
+    keyGenerator: (req) => `${ipKeyGenerator(req.ip)}:${String(req.body?.email ?? '').toLowerCase()}`,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     store: new RedisStore({
@@ -19,15 +27,16 @@ export function createAuthRouter({ authController: c, authenticate, redis }) {
     }),
     message: {
       title: 'Too Many Requests',
-      detail: 'Too many login attempts. Please try again after 15 minutes.',
+      detail: 'Too many attempts, please try again in 15 minutes',
     },
   });
 
   // Public routes
-  router.post('/register', validateBody(createUserSchema), c.register);
+  router.post('/register', authRateLimit, validateBody(createUserSchema), c.register);
   router.post('/login', loginLimiter, validateBody(loginSchema), c.login);
-  router.post('/refresh', c.refresh);
-  router.post('/logout', c.logout);
+  router.post('/refresh', verifyOrigin, c.refresh);
+  router.post('/logout', verifyOrigin, c.logout);
+
   router.get('/github', c.githubStart);
   router.get('/github/callback', c.githubCallback);
 

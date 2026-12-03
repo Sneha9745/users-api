@@ -12,6 +12,7 @@ export function mapUserFromDb(row) {
     role: row.role,
     passwordHash: row.password_hash,
     githubId: row.github_id,
+    avatar: row.avatar ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -28,5 +29,6 @@ export function mapUserToDb(data) {
     role: data.role ?? 'customer',
     password_hash: data.passwordHash ?? null,
     github_id: data.githubId ?? null,
+    avatar: data.avatar ?? null,
   };
 }

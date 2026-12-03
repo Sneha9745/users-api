@@ -16,17 +16,24 @@
   "license": "ISC",
   "description": "",
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1159.0",
+    "@aws-sdk/s3-request-presigner": "^3.1159.0",
     "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
     "express": "^5.2.1",
-    "express-rate-limit": "^8.7.1",
+    "express-rate-limit": "^8.7.4",
+    "helmet": "^8.3.0",
     "ioredis": "^6.1.0",
     "jsonwebtoken": "^9.0.3",
+    "multer": "^2.5.0",
     "pg": "^8.23.1",
-    "rate-limit-redis": "^6.0.2"
+    "rate-limit-redis": "^6.0.2",
+    "sharp": "^0.35.5",
+    "zod": "^4.6.7"
   },
   "type": "module",
   "devDependencies": {
     "supertest": "^7.3.1",
-    "vitest": "^5.0.3"
+    "vitest": "^5.0.5"
   }
 }

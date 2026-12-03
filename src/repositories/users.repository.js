@@ -73,6 +73,7 @@ export class UsersRepository {
       role: 'role',
       passwordHash: 'password_hash',
       githubId: 'github_id',
+      avatar: 'avatar',
     };
 
     const fields = Object.keys(changes).filter(

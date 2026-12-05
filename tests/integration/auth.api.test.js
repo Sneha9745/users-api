@@ -16,7 +16,7 @@ describe('Auth API', () => {
   let app;
 
   beforeEach(async () => {
-    const result = await buildTestApp();
+    const result = await buildTestApp({ github: { clientId: '', clientSecret: '' } });
     app = result.app;
 
     // Clear only login rate-limit keys before each test.

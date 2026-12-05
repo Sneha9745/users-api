@@ -3,7 +3,7 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { createContainer } from '../../src/container.js';
-import { testPool } from '../setup/postgres.js';
+import { testPrisma } from '../setup/postgres.js';
 
 const USERS = '/api/v1/users';
 
@@ -26,7 +26,7 @@ describe('Users API (integration)', () => {
 
   beforeEach(async () => {
     container = createContainer({
-      pool: testPool,
+      prisma: testPrisma,
       hashPassword: async (plain) => `fake-hash:${plain}`,
     });
 

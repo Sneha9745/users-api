@@ -19,7 +19,7 @@ import { GithubOAuthClient } from './services/github-oauth.client.js';
 import { ImageService } from './services/image.service.js';
 import { TokenService } from './services/token.service.js';
 import { UsersService } from './services/users.service.js';
-import { createPool } from './db/pool.js';
+import { createPrisma } from './db/prisma.js';
 import { createRedis } from './redis.js';
 import { LocalDiskStorage } from './storage/local-disk.storage.js';
 import { S3Storage } from './storage/s3.storage.js';
@@ -35,14 +35,14 @@ function createStorage(uploads) {
 
 // Composition root. Overrides let tests inject fake repositories or clients.
 export function createContainer(overrides = {}) {
-  const pool =
-    overrides.pool ??
-    (overrides.usersRepository ? null : createPool());
+  const prisma =
+    overrides.prisma ??
+    (overrides.usersRepository || overrides.usersService ? null : createPrisma());
 
   const redis = overrides.redis ?? createRedis();
 
   const usersRepository =
-    overrides.usersRepository ?? new UsersRepository(pool);
+    overrides.usersRepository ?? (prisma ? new UsersRepository(prisma) : null);
 
   const refreshTokensRepository =
     overrides.refreshTokensRepository ?? new RefreshTokensRepository(redis);
@@ -78,7 +78,7 @@ export function createContainer(overrides = {}) {
   const security = { ...config.security, ...overrides.security };
 
   return {
-    pool,
+    prisma,
     redis,
     usersRepository,
     refreshTokensRepository,

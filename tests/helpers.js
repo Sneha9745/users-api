@@ -2,7 +2,7 @@
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { createContainer } from '../src/container.js';
-import { testPool } from './setup/postgres.js';
+import { testPrisma } from './setup/postgres.js';
 
 // Fast fake password hashing so tests don't spend ~50 ms per scrypt call.
 export const fakeHash = async (plain) => `fake:${plain}`;
@@ -15,7 +15,7 @@ export const RAM = { firstName: 'Ram', lastName: 'Thapa', email: 'ram@example.co
 // A fresh app + empty test database for every test.
 export async function buildTestApp(overrides = {}) {
   const container = createContainer({
-    pool: testPool,
+    prisma: testPrisma,
     hashPassword: fakeHash,
     verifyPassword: fakeVerify,
     ...overrides,

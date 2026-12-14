@@ -13,6 +13,7 @@ import { responseTime } from './middleware/response-time.js';
 import { requireJson } from './middleware/require-json.js';
 import { createAuthRouter } from './routes/auth.routes.js';
 import { createUsersRouter } from './routes/users.routes.js';
+import { executeGraphQL } from './graphql/schema.js';
 
 const openapiDocument = YAML.parse(
   readFileSync(new URL('../openapi/openapi.yaml', import.meta.url), 'utf8')
@@ -43,6 +44,14 @@ export function createApp(container) {
   });
 
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(openapiDocument));
+  app.post('/graphql', container.authenticate, async (req, res, next) => {
+    try {
+      if (typeof req.body?.query !== "string") return res.status(400).json({ errors: [{ message: "GraphQL query must be a string" }] });
+      const result = await executeGraphQL({ source: req.body.query, variables: req.body.variables, operationName: req.body.operationName, user: req.user, container });
+      res.json(result);
+    } catch (error) { next(error); }
+  });
+
 
   if (container.uploads.driver === 'local') {
     app.use(

@@ -3,6 +3,8 @@ import { config } from './config/env.js';
 import { createContainer } from './container.js';
 import { bootstrapAdmin } from './data/bootstrap-admin.js';
 import { pingRedis } from './redis.js';
+import grpc from '@grpc/grpc-js';
+import { createUsersGrpcServer } from './grpc/server.js';
 
 const container = createContainer();
 
@@ -18,6 +20,9 @@ console.log('Redis connected:', 'PONG');
 
 await bootstrapAdmin(container.usersService, config.admin);
 
+const grpcServer = createUsersGrpcServer(container);
+grpcServer.bindAsync(`127.0.0.1:${config.grpcPort}`, grpc.ServerCredentials.createInsecure(), (error, port) => { if (error) throw error; console.log(`gRPC UsersService listening on 127.0.0.1:${port}`); });
+
 const app = createApp(container);
 
 const server = app.listen(config.port, config.host, () => {
@@ -29,6 +34,8 @@ const server = app.listen(config.port, config.host, () => {
 
 function shutdown(signal) {
   console.log(`${signal} received — shutting down`);
+
+  grpcServer.tryShutdown(() => console.log("gRPC server stopped"));
 
   server.close(async () => {
     try {

@@ -64,3 +64,15 @@ model Session {
   @@index([expiresAt])
   @@map("sessions")
 }
+
+model DomainEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  type        String
+  aggregateId String   @map("aggregate_id") @db.Uuid
+  payload     Json
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([aggregateId, createdAt])
+  @@index([type, createdAt])
+  @@map("domain_events")
+}

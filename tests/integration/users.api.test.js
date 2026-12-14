@@ -3,7 +3,7 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { createContainer } from '../../src/container.js';
-import { testPool } from '../setup/postgres.js';
+import { testPrisma } from '../setup/postgres.js';
 
 const USERS = '/api/v1/users';
 
@@ -26,7 +26,7 @@ describe('Users API (integration)', () => {
 
   beforeEach(async () => {
     container = createContainer({
-      pool: testPool,
+      prisma: testPrisma,
       hashPassword: async (plain) => `fake-hash:${plain}`,
     });
 
@@ -165,4 +165,48 @@ describe('Users API (integration)', () => {
 
     expect(res.headers['x-response-time']).toBe('3.42ms');
   });
+
+  it('uses Redis cache and records user update events', async () => {
+    const created = await request(app).post(USERS).send(sita);
+    expect(created.status).toBe(201);
+
+    const userId = created.body.data.id;
+    const url = `${USERS}/${userId}`;
+
+    try {
+      const first = await request(app).get(url).set(auth);
+      expect(first.status).toBe(200);
+      expect(first.headers['x-cache']).toBe('MISS');
+
+      const second = await request(app).get(url).set(auth);
+      expect(second.status).toBe(200);
+      expect(second.headers['x-cache']).toBe('HIT');
+
+      const patched = await request(app)
+        .patch(url)
+        .set(auth)
+        .send({ phone: '+977-9800000000' });
+
+      expect(patched.status).toBe(200);
+
+      const afterPatch = await request(app).get(url).set(auth);
+      expect(afterPatch.status).toBe(200);
+      expect(afterPatch.headers['x-cache']).toBe('MISS');
+
+      const events = await testPrisma.domainEvent.findMany({
+        where: { aggregateId: userId },
+      });
+
+      expect(events.map((event) => event.type)).toContain('UserUpdated');
+
+      const deleted = await request(app).delete(url).set(auth);
+      expect(deleted.status).toBe(204);
+
+      const afterDelete = await request(app).get(url).set(auth);
+      expect(afterDelete.status).toBe(404);
+    } finally {
+      await container.userCache.invalidate(userId);
+    }
+  });
+
 });

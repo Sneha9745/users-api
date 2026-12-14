@@ -13,6 +13,7 @@ const withDefaults = (profile) => ({
   dateOfBirth: profile.dateOfBirth ?? null,
   address: profile.address ?? null,
   githubId: profile.githubId ?? null,
+  avatar: profile.avatar ?? null,
 });
 
 export const toPublicUser = ({ passwordHash, ...user }) => user;
@@ -20,10 +21,20 @@ export const toPublicUser = ({ passwordHash, ...user }) => user;
 const DUMMY_HASH = await hashPassword('dummy-password-for-timing');
 
 export class UsersService {
-  constructor(usersRepository, { hash = hashPassword, verify = verifyPassword } = {}) {
+  constructor(usersRepository, {
+    hash = hashPassword,
+    verify = verifyPassword,
+    cache = null,
+  } = {}) {
     this.users = usersRepository;
     this.hash = hash;
     this.verify = verify;
+    this.cache = cache;
+  }
+
+  async #invalidateCaches(id) {
+    if (id) await this.cache?.invalidate(id);
+    await this.cache?.invalidateLists();
   }
 
   async list(query = {}) {
@@ -64,6 +75,7 @@ export class UsersService {
       passwordHash,
     });
 
+    await this.#invalidateCaches(user.id);
     return toPublicUser(user);
   }
 
@@ -74,12 +86,15 @@ export class UsersService {
       await this.#assertEmailAvailable(changes.email, id);
     }
 
-    return toPublicUser(await this.users.update(id, changes));
+    const updated = await this.users.update(id, changes);
+    await this.#invalidateCaches(id);
+    return toPublicUser(updated);
   }
 
   async remove(id) {
     await this.getById(id);
     await this.users.delete(id);
+    await this.#invalidateCaches(id);
   }
 
   async verifyCredentials(email, password) {
@@ -103,11 +118,14 @@ export class UsersService {
     await this.users.update(id, {
       passwordHash: await this.hash(newPassword),
     });
+    await this.#invalidateCaches(id);
   }
 
   async changeRole(id, role) {
     await this.getById(id);
-    return toPublicUser(await this.users.update(id, { role }));
+    const updated = await this.users.update(id, { role });
+    await this.#invalidateCaches(id);
+    return toPublicUser(updated);
   }
 
   async findOrCreateFromGithub({ githubId, email, name, login }) {
@@ -116,7 +134,9 @@ export class UsersService {
 
     const byEmail = await this.users.findByEmail(email);
     if (byEmail) {
-      return toPublicUser(await this.users.update(byEmail.id, { githubId }));
+      const linked = await this.users.update(byEmail.id, { githubId });
+      await this.#invalidateCaches(byEmail.id);
+      return toPublicUser(linked);
     }
 
     const [firstName, ...rest] = (name ?? login).trim().split(/\s+/);
@@ -132,7 +152,15 @@ export class UsersService {
       passwordHash: null,
     });
 
+    await this.#invalidateCaches(user.id);
     return toPublicUser(user);
+  }
+
+  async setAvatar(id, avatar) {
+    await this.getById(id);
+    const updated = await this.users.update(id, { avatar });
+    await this.#invalidateCaches(id);
+    return toPublicUser(updated);
   }
 
   async #assertEmailAvailable(email, exceptId) {

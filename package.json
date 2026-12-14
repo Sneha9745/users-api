@@ -8,29 +8,39 @@
     "start": "node --env-file-if-exists=.env src/server.js",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
-    "db:migrate": "node --env-file-if-exists=.env src/db/run-migrate.js",
-    "db:psql": "docker compose exec postgres psql -U users -d users_api"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "description": "",
-  "dependencies": {
-    "@grpc/grpc-js": "^1.14.7",
-    "@grpc/proto-loader": "^0.8.1",
-    "cookie-parser": "^1.4.7",
-    "express": "^5.2.1",
-    "express-rate-limit": "^8.7.1",
-    "graphql": "^17.1.0",
-    "graphql-http": "^1.23.1",
-    "jsonwebtoken": "^9.0.3",
-    "pg": "^8.23.1",
-    "swagger-ui-express": "^5.0.1",
-    "yaml": "^2.9.1"
+    "db:migrate": "prisma migrate dev",
+    "db:psql": "docker compose exec postgres psql -U users -d users_api",
+    "db:migrate:dev": "prisma migrate dev",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "db:studio": "prisma studio",
+    "postinstall": "prisma generate"
   },
   "type": "module",
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1159.0",
+    "@aws-sdk/s3-request-presigner": "^3.1159.0",
+    "@grpc/grpc-js": "^1.14.7",
+    "@grpc/proto-loader": "^0.8.1",
+    "@prisma/client": "^6.19.0",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "express": "^5.2.1",
+    "express-rate-limit": "^8.7.4",
+    "graphql": "^17.1.0",
+    "graphql-http": "^1.23.1",
+    "helmet": "^8.3.0",
+    "ioredis": "^6.1.0",
+    "jsonwebtoken": "^9.0.3",
+    "multer": "^2.5.0",
+    "rate-limit-redis": "^6.0.2",
+    "sharp": "^0.35.5",
+    "swagger-ui-express": "^5.0.1",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
   "devDependencies": {
+    "prisma": "^6.19.0",
     "supertest": "^7.3.1",
-    "vitest": "^5.0.3"
+    "vitest": "^5.0.5"
   }
 }

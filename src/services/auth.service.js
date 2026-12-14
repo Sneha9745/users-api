@@ -1,5 +1,3 @@
-
- // Orchestrates login flows. Knows nothing about HTTP or cookies (that's the controller's job).
 export class AuthService {
   constructor(usersService, tokenService) {
     this.users = usersService;
@@ -29,8 +27,12 @@ export class AuthService {
     return { user, accessToken: this.tokens.signAccessToken(user), refresh };
   }
 
-  logout(refreshToken) {
-    return this.tokens.revokeRefreshToken(refreshToken);
+  async logout(refreshToken, accessToken) {
+    await this.tokens.revokeRefreshToken(refreshToken);
+
+    if (accessToken) {
+      await this.tokens.denyAccessToken(accessToken);
+    }
   }
 
   async changePassword(userId, currentPassword, newPassword) {

@@ -1,9 +1,8 @@
-
 import { unauthorized } from '../utils/http-error.js';
 
-// Authentication: checks who the user is.
+// Authentication: checks token validity and Redis denylist.
 export function createAuthenticate(tokenService) {
-  return function authenticate(req, res, next) {
+  return async function authenticate(req, res, next) {
     const [scheme, token] = (req.get('authorization') ?? '').split(' ');
 
     if (!/^Bearer$/i.test(scheme) || !token) {
@@ -12,7 +11,13 @@ export function createAuthenticate(tokenService) {
     }
 
     try {
-      req.user = tokenService.verifyAccessToken(token);
+      const payload = tokenService.verifyAccessToken(token);
+
+      if (await tokenService.isAccessTokenDenied(payload.jti)) {
+        throw unauthorized('Access token has been revoked');
+      }
+
+      req.user = payload;
       next();
     } catch (err) {
       res.set('WWW-Authenticate', 'Bearer error="invalid_token"');

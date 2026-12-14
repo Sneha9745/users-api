@@ -9,8 +9,8 @@ import { errorHandler } from './middleware/error-handler.js';
 import { notFoundHandler } from './middleware/not-found.js';
 import { requestId } from './middleware/request-id.js';
 import { requestLogger } from './middleware/request-logger.js';
-import { requireJson } from './middleware/require-json.js';
 import { responseTime } from './middleware/response-time.js';
+import { requireJson } from './middleware/require-json.js';
 import { createAuthRouter } from './routes/auth.routes.js';
 import { createUsersRouter } from './routes/users.routes.js';
 
@@ -25,10 +25,13 @@ export function createApp(container) {
   app.set('trust proxy', 'loopback');
 
   app.use(requestId);
+  app.use(responseTime);
   if (!config.isTest) app.use(requestLogger);
+  app.use(container.securityHeaders);
+  app.use(container.corsPolicy);
+  app.use('/api', container.apiRateLimit);
   app.use(requireJson);
   app.use(express.json({ limit: config.bodyLimit }));
-  app.use(responseTime);
   app.use(cookieParser());
 
   app.get('/health', (req, res) => {
@@ -40,6 +43,18 @@ export function createApp(container) {
   });
 
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(openapiDocument));
+
+  if (container.uploads.driver === 'local') {
+    app.use(
+      '/uploads',
+      express.static(container.uploads.localDir, {
+        index: false,
+        dotfiles: 'deny',
+        immutable: true,
+        maxAge: '365d',
+      }),
+    );
+  }
 
   app.use('/api/v1/auth', createAuthRouter(container));
   app.use('/api/v1/users', createUsersRouter(container));

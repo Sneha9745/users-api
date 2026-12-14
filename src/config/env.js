@@ -16,6 +16,7 @@ export const config = Object.freeze({
   isProduction: process.env.NODE_ENV === 'production',
   isTest: process.env.NODE_ENV === 'test',
   port: toInt(process.env.PORT, 3000),
+  grpcPort: toInt(process.env.GRPC_PORT, 50051),
   host: process.env.HOST ?? '127.0.0.1',
   bodyLimit: process.env.BODY_LIMIT ?? '100kb',
 

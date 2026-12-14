@@ -2,6 +2,10 @@ import { config } from './config/env.js';
 import { AuthController } from './controllers/auth.controller.js';
 import { AvatarController } from './controllers/avatar.controller.js';
 import { UsersController } from './controllers/users.controller.js';
+import { UserCache } from './cache/user-cache.js';
+import { UsersQueryService } from './cqrs/users-query.service.js';
+import { UsersCommandService } from './cqrs/users-command.service.js';
+import { EventStore } from './events/event-store.js';
 import { createAuthenticate } from './middleware/authenticate.js';
 import {
   apiRateLimit,
@@ -54,6 +58,19 @@ export function createContainer(overrides = {}) {
       verify: overrides.verifyPassword,
     });
 
+  const userCache = overrides.userCache ?? new UserCache(redis, {
+    ttlSeconds: config.cacheUserTtlSeconds,
+  });
+  const eventStore = overrides.eventStore ?? (prisma
+    ? new EventStore(prisma)
+    : { append: async () => null, listForAggregate: async () => [] });
+  const usersQueryService = new UsersQueryService(
+    usersRepository, userCache, usersService,
+  );
+  const usersCommandService = new UsersCommandService(
+    usersService, eventStore, userCache,
+  );
+
   const tokenService = new TokenService(
     refreshTokensRepository,
     { ...config.auth, ...overrides.auth },
@@ -83,11 +100,19 @@ export function createContainer(overrides = {}) {
     usersRepository,
     refreshTokensRepository,
     usersService,
+    userCache,
+    eventStore,
+    usersQueryService,
+    usersCommandService,
     tokenService,
     authService,
     githubClient,
     authenticate: createAuthenticate(tokenService),
-    usersController: new UsersController(usersService),
+    usersController: new UsersController(usersService, {
+      queryService: usersQueryService,
+      commandService: usersCommandService,
+      eventStore,
+    }),
     authController: new AuthController(authService, usersService, githubClient),
     storage,
     uploads,

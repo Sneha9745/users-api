@@ -29,6 +29,12 @@ export function createUsersRouter({
   router.get('/', requireRole('admin'), controller.list);
 
   router.get(
+    '/:id/events',
+    requirePermission('users:read', (req) => ({ id: req.params.id })),
+    controller.events,
+  );
+
+  router.get(
     '/:id',
     requirePermission('users:read', (req) => ({ id: req.params.id })),
     controller.getById,

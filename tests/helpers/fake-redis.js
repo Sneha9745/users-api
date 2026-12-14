@@ -29,6 +29,20 @@ export class FakeRedis {
     return this.data.get(key) ?? null;
   }
 
+  async del(...keys) {
+    let deleted = 0;
+
+    for (const key of keys) {
+      const existed = this.data.has(key) || this.sets.has(key);
+      this.data.delete(key);
+      this.sets.delete(key);
+      this.expirations.delete(key);
+      if (existed) deleted += 1;
+    }
+
+    return deleted;
+  }
+
   async exists(key) {
     if (this.isExpired(key)) return 0;
     return this.data.has(key) || this.sets.has(key) ? 1 : 0;
@@ -60,8 +74,8 @@ export class FakeRedis {
   async keys(pattern) {
     const prefix = pattern.replace('*', '');
     const allKeys = [...this.data.keys(), ...this.sets.keys()];
-    return allKeys.filter((key) =>
-      key.startsWith(prefix) && !this.isExpired(key)
+    return allKeys.filter(
+      (key) => key.startsWith(prefix) && !this.isExpired(key),
     );
   }
 

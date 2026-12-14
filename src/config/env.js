@@ -21,6 +21,7 @@ export const config = Object.freeze({
 
   databaseUrl: process.env.DATABASE_URL,
   redisUrl: process.env.REDIS_URL ?? 'redis://127.0.0.1:6379',
+  cacheUserTtlSeconds: toInt(process.env.CACHE_USER_TTL_SECONDS, 60),
 
   auth: {
     jwtSecret,

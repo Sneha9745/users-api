@@ -4,9 +4,10 @@ import { bearer, buildTestApp, registerAs, SITA } from '../helpers.js';
 
 describe('GraphQL API (integration)', () => {
   let app;
+  let container;
 
   beforeEach(async () => {
-    ({ app } = await buildTestApp());
+    ({ app, container } = await buildTestApp());
   });
 
   it('returns 401 when querying without an access token', async () => {
@@ -50,5 +51,51 @@ describe('GraphQL API (integration)', () => {
       email: restRes.body.data.email,
       role: restRes.body.data.role,
     });
+  });
+
+  it('updates a user through GraphQL and invalidates the REST cache', async () => {
+    const { user, token } = await registerAs(app, SITA);
+
+    const restUrl = `/api/v1/users/${user.id}`;
+    const headers = bearer(token);
+
+    const firstRead = await request(app).get(restUrl).set(headers);
+    expect(firstRead.headers['x-cache']).toBe('MISS');
+
+    const secondRead = await request(app).get(restUrl).set(headers);
+    expect(secondRead.headers['x-cache']).toBe('HIT');
+
+    const mutation = `
+      mutation UpdateUser($id: ID!, $input: UpdateUserInput!) {
+        updateUser(id: $id, input: $input) {
+          id
+          firstName
+          email
+        }
+      }
+    `;
+
+    const graphqlRes = await request(app)
+      .post('/graphql')
+      .set(headers)
+      .send({
+        query: mutation,
+        variables: {
+          id: user.id,
+          input: { firstName: 'SitaUpdated' },
+        },
+      });
+
+    expect(graphqlRes.status).toBe(200);
+    expect(graphqlRes.body.errors).toBeUndefined();
+    expect(graphqlRes.body.data.updateUser.firstName).toBe('SitaUpdated');
+
+    const afterUpdate = await request(app).get(restUrl).set(headers);
+
+    expect(afterUpdate.headers['x-cache']).toBe('MISS');
+    expect(afterUpdate.body.data.firstName).toBe('SitaUpdated');
+
+    const events = await container.eventStore.listForAggregate(user.id);
+    expect(events.some((event) => event.type === 'UserUpdated')).toBe(true);
   });
 });

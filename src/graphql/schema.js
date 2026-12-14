@@ -16,6 +16,22 @@ const schema = buildSchema(`
     updatedAt: String!
   }
 
+  input AddressInput {
+    street: String!
+    city: String!
+    postalCode: String
+    country: String!
+  }
+
+  input UpdateUserInput {
+    firstName: String
+    lastName: String
+    email: String
+    phone: String
+    dateOfBirth: String
+    address: AddressInput
+  }
+
   type PageMeta {
     page: Int!
     limit: Int!
@@ -37,6 +53,10 @@ const schema = buildSchema(`
       role: String
       sort: String
     ): UsersPage!
+  }
+
+  type Mutation {
+    updateUser(id: ID!, input: UpdateUserInput!): User!
   }
 `);
 
@@ -62,6 +82,18 @@ export async function executeGraphQL({
       }
 
       return container.usersQueryService.list(args);
+    },
+
+    updateUser: async ({ id, input }) => {
+      if (!can(user, 'users:update', { id })) {
+        throw new Error('Forbidden');
+      }
+
+      if (!input || Object.keys(input).length === 0) {
+        throw new Error('Provide at least one field to update');
+      }
+
+      return container.usersCommandService.update(id, input);
     },
   };
 
